@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Offline CSV Cleaner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#eaf2f6;font:16px/1.55 system-ui,sans-serif}
+main{max-width:850px;margin:auto;padding:36px 20px 60px}h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.1;margin:0 0 12px}
+section{background:#18242d;border:1px solid #344650;border-radius:14px;padding:22px;margin-top:18px}
+label{display:block;margin:14px 0 6px}button,select,input{font:inherit}button,select{padding:10px 14px;border-radius:8px;border:1px solid #647883}
+button{background:#83dfc5;color:#10241f;font-weight:700;cursor:pointer;margin:12px 8px 0 0}button:disabled{opacity:.5;cursor:default}
+select{background:#101820;color:inherit;min-width:200px}pre{overflow:auto;background:#101820;padding:12px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+small{color:#b8c9d2}a{color:#83dfc5}#status{white-space:pre-wrap}
+</style>
+<main>
+<h1>Offline CSV Cleaner</h1>
+<small>Runs entirely in this browser. Your file stays on your device.</small>
+<section>
+<label for="file">1. Choose a UTF-8 CSV file</label>
+<input type="file" id="file" accept=".csv,text/csv">
+<label for="key">2. Select the duplicate key column</label>
+<select id="key" disabled><option>Choose a file first</option></select>
+<div><button id="preview" disabled>3. Preview cleanup</button><button id="save" disabled>4. Save CSV</button></div>
+<p id="status" role="status">Choose a file to begin.</p>
+<pre id="sample" hidden></pre>
+</section>
+<section><h2>How it works</h2>
+<p>Fields are trimmed. The first row for each key is kept, ignoring case. Blank keys are kept and counted. The original file is never modified.</p>
+<small>Export prefixes formula-like cells with an apostrophe. Negative values can therefore appear as text in spreadsheets. Large files are loaded into memory.</small>
+</section>
+<section><h2>Custom workflows</h2><p>For custom matching rules or request automation, <a href="https://github.com/localDev-tech/offline-csv-cleaner/issues/new">open a project inquiry</a> using synthetic examples.</p></section>
+</main>
+<script>
+function parseCSV(text) {
+  text = text.replace(/^\uFEFF/, "");
+  const rows = []; let row = [], field = "", quoted = false, closed = false, started = false;
+  for (let i=0;i<text.length;i++) {
+    const c=text[i];
+    if (quoted) {
+      if (c === '"') {
+        if (text[i+1] === '"') { field+='"'; i++; }
+        else { quoted=false; closed=true; }
+      } else field+=c;
+      continue;
+    }
+    if (c === ',' || c === '\n' || c === '\r') {
+      row.push(field); field=""; closed=false; started=false;
+      if (c !== ',') {
+        if(c === '\r' && text[i+1] === '\n') i++;
+        rows.push(row); row=[];
+      }
+      continue;
+    }
+    if (closed) throw Error("Unexpected text after a quoted field.");
+    if (c === '"') {
+      if (started) throw Error("Unexpected quote in an unquoted field.");
+      quoted=true; started=true;
+    } else { field+=c; started=true; }
+  }
+  if (quoted) throw Error("Unclosed quoted field.");
+  if (row.length || started || closed) {row.push(field); rows.push(row);}
+  return rows;
+}
+function cleanRows(rows, key) {
+  if (!rows.length) throw Error("The CSV is empty.");
+  const headers=rows[0].map(x=>x.trim());
+  if (headers.some(x=>!x) || new Set(headers).size !== headers.length) throw Error("Column names must be nonempty and unique.");
+  const index=headers.indexOf(key);
+  if(index<0) throw Error("Select a key column.");
+  const seen=new Set(), result=[]; let duplicates=0, blanks=0;
+  rows.slice(1).forEach((row,i)=>{
+    if(row.length===1 && row[0]==="") return;
+    if(row.length!==headers.length) throw Error("Record "+(i+2)+" has the wrong number of fields.");
+    const trimmed=row.map(x=>x.trim()), value=trimmed[index].toLowerCase();
+    if(!value) blanks++;
+    else if(seen.has(value)) {duplicates++; return;}
+    else seen.add(value);
+    result.push(trimmed);
+  });
+  return {headers,rows:result,duplicates,blanks};
+}
+function exportCSV(headers,rows) {
+  const cell = x => {
+    if (/^[\t\r\n]/.test(x) || /^[=+@-]/.test(x.trimStart())) x="'"+x;
+    return '"'+x.replace(/"/g,'""')+'"';
+  };
+  return [headers,...rows].map(row=>row.map(cell).join(",")).join("\r\n")+"\r\n";
+}
+if (typeof document !== "undefined") {
+  const el=id=>document.getElementById(id);
+  let parsed=null, result=null, generation=0;
+  function invalidate() {result=null; el("save").disabled=true; el("sample").hidden=true;}
+  el("file").onchange=async()=>{
+    const current=++generation; parsed=null; invalidate();
+    el("key").disabled=true; el("preview").disabled=true; el("key").replaceChildren();
+    const file=el("file").files[0]; if(!file) return;
+    try {
+      const rows=parseCSV(await file.text()); if(current!==generation) return;
+      const headers=rows[0]?.map(x=>x.trim()) || [];
+      if(!headers.length || headers.some(x=>!x) || new Set(headers).size!==headers.length) throw Error("Column names must be nonempty and unique.");
+      parsed=rows;
+      const placeholder=new Option("Choose a key column",""); el("key").add(placeholder);
+      headers.forEach(x=>el("key").add(new Option(x,x)));
+      el("key").disabled=false; el("status").textContent="File loaded. Choose a key column.";
+    } catch(error) {if(current===generation) el("status").textContent=error.message;}
+  };
+  el("key").onchange=()=>{invalidate(); el("preview").disabled=!parsed || !el("key").value;};
+  el("preview").onclick=()=>{
+    invalidate();
+    try {
+      result=cleanRows(parsed,el("key").value);
+      el("status").textContent="Kept "+result.rows.length+" rows. Removed "+result.duplicates+" duplicates. Kept "+result.blanks+" blank keys.";
+      el("sample").textContent=[result.headers,...result.rows.slice(0,8)].map(r=>r.join(" | ")).join("\n");
+      el("sample").hidden=false; el("save").disabled=false;
+    } catch(error) {el("status").textContent=error.message;}
+  };
+  el("save").onclick=()=>{
+    if(!result) return;
+    const blob=new Blob(["\uFEFF",exportCSV(result.headers,result.rows)],{type:"text/csv;charset=utf-8"});
+    const url=URL.createObjectURL(blob), a=document.createElement("a");
+    a.href=url; a.download="cleaned.csv"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+}
+</script>
+</html>

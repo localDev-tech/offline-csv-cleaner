@@ -16,6 +16,12 @@ python app.py
 Choose a CSV, select its unique ID column, preview, then save a new file.
 No network connection, account or third-party package is required.
 
+## Browser version
+
+Download `cleaner.html` and open it in a modern browser. It works without Python
+or an installation and processes CSV data locally. The desktop version remains
+available for Python users.
+
 ## Behavior and limitations
 
 - Uses comma-separated UTF-8 input with a header row.
@@ -32,6 +38,8 @@ No network connection, account or third-party package is required.
 ```powershell
 python -m unittest -v
 ```
+
+The browser CSV logic can also be checked with Node.js using `node test-browser.cjs`.
 
 The included example uses synthetic records. For a custom workflow, the key
 rules, output columns and acceptance cases should be agreed before work starts.

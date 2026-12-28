@@ -1,0 +1,17 @@
+const fs = require("node:fs");
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const html = fs.readFileSync(path.join(__dirname, "cleaner.html"), "utf8");
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const context = vm.createContext({});
+vm.runInContext(script, context);
+const parsed = context.parseCSV('\uFEFFid,name\r\n1,"A, B"\r\n1,Other\r\n2,"Line\n""quote"""\r\n');
+const result = context.cleanRows(parsed, "id");
+assert.equal(result.rows.length, 2);
+assert.equal(result.duplicates, 1);
+assert.equal(result.rows[1][1], 'Line\n"quote"');
+assert.throws(()=>context.parseCSV('id,name\n1,"broken'));
+assert.throws(()=>context.cleanRows(context.parseCSV("id,name\n1"),"id"));
+assert.match(context.exportCSV(["id"],[["=1+1"]]), /"'=1\+1"/);
+console.log("Browser CSV logic tests passed.");
