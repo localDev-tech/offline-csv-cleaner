@@ -18,7 +18,8 @@ No network connection, account or third-party package is required.
 
 ## Browser version
 
-Download `cleaner.html` and open it in a modern browser. It works without Python
+Download [cleaner.html](https://github.com/localDev-tech/offline-csv-cleaner/blob/main/cleaner.html)
+using the file page's download button and open it in a modern browser. It works without Python
 or an installation and processes CSV data locally. The desktop version remains
 available for Python users.
 
