@@ -35,3 +35,12 @@ python -m unittest -v
 
 The included example uses synthetic records. For a custom workflow, the key
 rules, output columns and acceptance cases should be agreed before work starts.
+
+## Custom workflow inquiries
+
+If you need different matching rules or a request-to-CSV workflow, open an issue
+in this repository describing the input columns and desired output using
+synthetic examples. Do not post credentials or real customer data.
+The related [lead-intake pilot](https://github.com/localDev-tech/lead-intake-pilot)
+shows a separate local example with duplicate and retry handling. Scope,
+availability and price need to be agreed before any work starts.
